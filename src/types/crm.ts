@@ -56,6 +56,7 @@ export interface QweekleMeta {
   unpaidPastQuoteAlert?: boolean;
   unpaidPastQuoteReason?: string;
   qweekleAuthorName?: string;
+  manualOverrides?: string[];
 }
 
 export interface Contact {

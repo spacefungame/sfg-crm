@@ -566,6 +566,34 @@ export class StorageService {
     this.resurrectContact(contact.id);
     const index = this.data.contacts.findIndex(c => c.id === contact.id);
     if (index >= 0) {
+      const prev = this.data.contacts[index];
+      // Track manual edits on Qweekle-synced contacts so future Qweekle syncs never overwrite user changes
+      if (contact.qweekleMeta && prev.qweekleMeta && contact.qweekleMeta.orderId === prev.qweekleMeta.orderId) {
+        const overrides = new Set<string>(contact.qweekleMeta.manualOverrides || prev.qweekleMeta.manualOverrides || []);
+        const rootFields: (keyof Contact)[] = ['status', 'deadline', 'assignedTo', 'establishment'];
+        for (const f of rootFields) {
+          if ((contact[f] ?? '') !== (prev[f] ?? '')) {
+            overrides.add(String(f));
+          }
+        }
+        const evFields: (keyof NonNullable<Contact['eventDetails']>)[] = [
+          'establishment', 'dateType', 'dateValue', 'guestCount', 'arrivalTime', 'departureTime',
+          'activities', 'catering', 'drinks', 'equipment', 'paymentStatus', 'quoteAmount', 'followUpComment'
+        ];
+        for (const ef of evFields) {
+          if ((contact.eventDetails?.[ef] ?? '') !== (prev.eventDetails?.[ef] ?? '')) {
+            overrides.add(`eventDetails.${String(ef)}`);
+          }
+        }
+        contact.qweekleMeta = {
+          ...contact.qweekleMeta,
+          manualOverrides: Array.from(overrides),
+        };
+        if (contact.status.trim().toLowerCase() === 'client passé') {
+          contact.qweekleMeta.unpaidPastQuoteAlert = false;
+          contact.qweekleMeta.unpaidPastQuoteReason = undefined;
+        }
+      }
       contact.updatedAt = new Date().toISOString();
       this.data.contacts[index] = contact;
     } else {
@@ -622,12 +650,37 @@ export class StorageService {
     contact.logs.unshift(newLog);
     if (log.newStatus) {
       contact.status = log.newStatus;
+      if (contact.qweekleMeta) {
+        const overrides = new Set<string>(contact.qweekleMeta.manualOverrides || []);
+        overrides.add('status');
+        contact.qweekleMeta = {
+          ...contact.qweekleMeta,
+          manualOverrides: Array.from(overrides),
+        };
+      }
       if (log.newStatus.trim().toLowerCase() === 'client passé') {
         contact.deadline = undefined;
         contact.assignedTo = undefined;
+        if (contact.qweekleMeta) {
+          contact.qweekleMeta = {
+            ...contact.qweekleMeta,
+            unpaidPastQuoteAlert: false,
+            unpaidPastQuoteReason: undefined,
+          };
+        }
       }
     }
-    if (log.deadline !== undefined) contact.deadline = log.deadline || undefined;
+    if (log.deadline !== undefined) {
+      contact.deadline = log.deadline || undefined;
+      if (contact.qweekleMeta) {
+        const overrides = new Set<string>(contact.qweekleMeta.manualOverrides || []);
+        overrides.add('deadline');
+        contact.qweekleMeta = {
+          ...contact.qweekleMeta,
+          manualOverrides: Array.from(overrides),
+        };
+      }
+    }
     contact.updatedAt = new Date().toISOString();
 
     this.saveContact(contact);

@@ -1,4 +1,4 @@
 {
-  "version": "1.0.48",
-  "description": "Classement automatique de Game Master, DJ et Cabine photo dans la colonne Matériel."
+  "version": "1.0.49",
+  "description": "Protection permanente des modifications manuelles (cases du tableau, statut, échéance, assignation) et maintien définitif en Client passé après passage manuel."
 }

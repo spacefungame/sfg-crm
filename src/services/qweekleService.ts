@@ -355,7 +355,8 @@ function extractEventDetails(
   arrivalTime: string,
   departureTime: string,
   guestCount: string,
-  existing?: EventDetails
+  existing?: EventDetails,
+  manualOverrides?: Set<string>
 ): EventDetails {
   const items: any[] = Array.isArray(order.items) ? order.items : [];
 
@@ -424,20 +425,23 @@ function extractEventDetails(
       ? (Number(order.totals.order) / 100).toFixed(2)
       : existing?.quoteAmount || '';
 
+  const keep = (field: keyof EventDetails, autoVal: any) =>
+    manualOverrides?.has(`eventDetails.${String(field)}`) ? existing?.[field] : autoVal;
+
   return {
     ...(existing || {}),
-    establishment: estKey,
-    dateType: eventDate ? 'exact' : 'tbd',
-    dateValue: eventDate || existing?.dateValue || '',
-    guestCount: guestCount || existing?.guestCount || '',
-    arrivalTime: arrivalTime || existing?.arrivalTime || '',
-    departureTime: departureTime || existing?.departureTime || '',
-    activities: items.length > 0 ? activityLines.join(', ') : (activityLines.join(', ') || existing?.activities || ''),
-    catering: items.length > 0 ? cateringLines.join(', ') : (cateringLines.join(', ') || existing?.catering || ''),
-    drinks: items.length > 0 ? drinkLines.join(', ') : (drinkLines.join(', ') || existing?.drinks || ''),
-    equipment: equipmentLines.length > 0 ? equipmentLines.join(', ') : (existing?.equipment || ''),
-    paymentStatus,
-    quoteAmount,
+    establishment: keep('establishment', estKey),
+    dateType: keep('dateType', eventDate ? 'exact' : 'tbd'),
+    dateValue: keep('dateValue', eventDate || existing?.dateValue || ''),
+    guestCount: keep('guestCount', guestCount || existing?.guestCount || ''),
+    arrivalTime: keep('arrivalTime', arrivalTime || existing?.arrivalTime || ''),
+    departureTime: keep('departureTime', departureTime || existing?.departureTime || ''),
+    activities: keep('activities', items.length > 0 ? activityLines.join(', ') : (activityLines.join(', ') || existing?.activities || '')),
+    catering: keep('catering', items.length > 0 ? cateringLines.join(', ') : (cateringLines.join(', ') || existing?.catering || '')),
+    drinks: keep('drinks', items.length > 0 ? drinkLines.join(', ') : (drinkLines.join(', ') || existing?.drinks || '')),
+    equipment: keep('equipment', equipmentLines.length > 0 ? equipmentLines.join(', ') : (existing?.equipment || '')),
+    paymentStatus: keep('paymentStatus', paymentStatus),
+    quoteAmount: keep('quoteAmount', quoteAmount),
   };
 }
 
@@ -949,11 +953,26 @@ class QweekleService {
             } else {
               // --- UPDATE EXISTING CRM CONTACT ---
               const prevMeta = existing.qweekleMeta;
+              const isSameOrder = Boolean(prevMeta && prevMeta.orderId === orderId);
+
+              // If the user already moved this same Qweekle order to "Client passé" (or "Abandonné / Refusé"),
+              // NEVER bring it back into the project table or re-enable its past-quote alert!
+              if (
+                isSameOrder &&
+                (existing.status.trim().toLowerCase() === 'client passé' ||
+                  existing.status.trim().toLowerCase() === 'abandonné / refusé')
+              ) {
+                continue;
+              }
+
+              const manualOverrides = new Set<string>(isSameOrder ? (prevMeta?.manualOverrides || []) : []);
+              newMeta.manualOverrides = Array.from(manualOverrides);
+
               const hasChanged =
-                !prevMeta ||
-                prevMeta.itemsHash !== itemsHash ||
-                prevMeta.orderStatus !== orderStatus ||
-                prevMeta.eventDate !== eventDate;
+                !isSameOrder ||
+                prevMeta!.itemsHash !== itemsHash ||
+                prevMeta!.orderStatus !== orderStatus ||
+                prevMeta!.eventDate !== eventDate;
 
               const alertChanged =
                 Boolean(prevMeta?.unpaidPastQuoteAlert) !== unpaidPastQuoteAlert ||
@@ -973,8 +992,10 @@ class QweekleService {
               };
 
               if (hasChanged) {
-                // Always ensure establishment matches the Qweekle source (Share & Fun or Space Fun Games)
-                updated.establishment = estKey;
+                // Always ensure establishment matches the Qweekle source unless manually overridden
+                if (!manualOverrides.has('establishment')) {
+                  updated.establishment = estKey;
+                }
 
                 // Refresh client info only if previously empty or synced
                 if (!updated.firstName && client.firstname) updated.firstName = client.firstname.trim();
@@ -994,25 +1015,30 @@ class QweekleService {
                   arrivalTime,
                   departureTime,
                   guestCount,
-                  existing.eventDetails
+                  existing.eventDetails,
+                  manualOverrides
                 );
 
                 if (!isPast) {
-                  // Recalculate reminder deadline on quote/sale change (+7d or event -2d)
-                  updated.deadline = computeReminderDeadline(eventDate, today);
+                  // Recalculate reminder deadline on quote/sale change (+7d or event -2d) unless manually overridden
+                  if (!manualOverrides.has('deadline')) {
+                    updated.deadline = computeReminderDeadline(eventDate, today);
+                  }
 
                   // Update status if transitioning from proposal to sale, or default to 'Devis envoyé' on first Qweekle link / new order
-                  if (!prevMeta || prevMeta.orderId !== orderId) {
+                  if (!isSameOrder) {
                     updated.status = 'Devis envoyé';
-                  } else if (prevMeta.orderStatus === 'proposal' && !isProposal) {
-                    updated.status = 'Client converti';
-                  } else if (prevMeta.orderStatus !== 'proposal' && isProposal) {
-                    updated.status = 'Devis envoyé';
+                  } else if (!manualOverrides.has('status')) {
+                    if (prevMeta!.orderStatus === 'proposal' && !isProposal) {
+                      updated.status = 'Client converti';
+                    } else if (prevMeta!.orderStatus !== 'proposal' && isProposal) {
+                      updated.status = 'Devis envoyé';
+                    }
                   }
                 }
 
-                // Assign to the Qweekle user who created/updated the quote (unless moving to Client passé)
-                if (!needsPastInvoicedTransition && matchedUserId) {
+                // Assign to the Qweekle user who created/updated the quote unless manually overridden
+                if (!needsPastInvoicedTransition && matchedUserId && !manualOverrides.has('assignedTo')) {
                   updated.assignedTo = matchedUserId;
                 }
 
