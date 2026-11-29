@@ -1,4 +1,4 @@
 {
-  "version": "1.0.49",
-  "description": "Protection permanente des modifications manuelles (cases du tableau, statut, échéance, assignation) et maintien définitif en Client passé après passage manuel."
+  "version": "1.0.50",
+  "description": "La colonne Départ (heure de fin) n'est plus pré-remplie par Qweekle afin de rester 100 % manuelle."
 }

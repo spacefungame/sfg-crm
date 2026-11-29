@@ -353,7 +353,7 @@ function extractEventDetails(
   bookings: any[],
   eventDate: string,
   arrivalTime: string,
-  departureTime: string,
+  _departureTime: string,
   guestCount: string,
   existing?: EventDetails,
   manualOverrides?: Set<string>
@@ -435,7 +435,7 @@ function extractEventDetails(
     dateValue: keep('dateValue', eventDate || existing?.dateValue || ''),
     guestCount: keep('guestCount', guestCount || existing?.guestCount || ''),
     arrivalTime: keep('arrivalTime', arrivalTime || existing?.arrivalTime || ''),
-    departureTime: keep('departureTime', departureTime || existing?.departureTime || ''),
+    departureTime: keep('departureTime', ''),
     activities: keep('activities', items.length > 0 ? activityLines.join(', ') : (activityLines.join(', ') || existing?.activities || '')),
     catering: keep('catering', items.length > 0 ? cateringLines.join(', ') : (cateringLines.join(', ') || existing?.catering || '')),
     drinks: keep('drinks', items.length > 0 ? drinkLines.join(', ') : (drinkLines.join(', ') || existing?.drinks || '')),
@@ -453,7 +453,7 @@ function computeItemsHash(
   guestCount: string
 ): string {
   const payload = {
-    v: 8,
+    v: 9,
     status: order.status || '',
     eventDate,
     arrivalTime,
