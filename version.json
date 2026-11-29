@@ -1,4 +1,4 @@
 {
-  "version": "1.0.44",
-  "description": "Correction d'un bug où la création de plusieurs comptes sur le même ordinateur fusionnait les comptes à cause du remplissage automatique de l'e-mail."
+  "version": "1.0.45",
+  "description": "Synchronisation automatique Qweekle v3 (Share & Fun + Space Fun Games) : création/mise à jour des devis, Projets Qweekle, assignation automatique, échéances J+7/J-2, alertes devis passés non facturés et lien direct Qweekle."
 }
