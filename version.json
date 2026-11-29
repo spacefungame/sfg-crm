@@ -1,4 +1,4 @@
 {
-  "version": "1.0.47",
-  "description": "Masquage de l'activité « Réserver une table » dans la colonne Activités des projets Qweekle."
+  "version": "1.0.48",
+  "description": "Classement automatique de Game Master, DJ et Cabine photo dans la colonne Matériel."
 }
