@@ -1,4 +1,4 @@
 {
-  "version": "1.0.46",
-  "description": "Simplification de l'affichage des réservations karaoké Qweekle en « Karaoké 60 min » / « Karaoké 120 min »."
+  "version": "1.0.47",
+  "description": "Masquage de l'activité « Réserver une table » dans la colonne Activités des projets Qweekle."
 }

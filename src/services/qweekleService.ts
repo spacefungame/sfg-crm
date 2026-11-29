@@ -155,6 +155,16 @@ function isSfgArrivalBooking(b: any): boolean {
   return isSfgArrivalLabel(b.location_label) || isSfgArrivalLabel(b.product_label);
 }
 
+function isTableReservationLabel(label?: string | null): boolean {
+  if (!label) return false;
+  const n = normalizeStr(label);
+  return (
+    n.includes('reserver une table') ||
+    n.includes('reservation de table') ||
+    n.includes('table reservee')
+  );
+}
+
 function hasSfgSimpleDevisProduct(order: any): boolean {
   const items: any[] = Array.isArray(order?.items) ? order.items : [];
   return items.some(i => (i?.type || '').toUpperCase() === 'S' && isDevisLabel(i?.label));
@@ -362,6 +372,8 @@ function extractEventDetails(
     if (type.includes('DEPOSIT')) continue;
     // Skip technical "Devis" marker (activity A on S&F, simple product S on SFG)
     if (isDevisLabel(item.label) && (type === 'A' || type === 'S')) continue;
+    // Skip table reservation activities ("Réserver une table", "Réservation de table", etc.)
+    if (isTableReservationLabel(item.label)) continue;
     // On Space Fun Games, exclude the "Arrivée / Accueil / Enregistrement" activity from the table
     if (estKey === 'space_fun_games' && type === 'A' && isSfgArrivalLabel(item.label)) continue;
 
@@ -384,13 +396,13 @@ function extractEventDetails(
   }
 
   // Fallback to booking product_labels if order.items didn't list activities
-  if (activityLines.length === 0 && bookings.length > 0) {
+  if (activityLines.length === 0 && items.length === 0 && bookings.length > 0) {
     const uniqueLabels = Array.from(
       new Set(
         bookings
           .filter(b => !(estKey === 'space_fun_games' && isSfgArrivalBooking(b)))
           .map(b => b.product_label)
-          .filter((l: string) => l && !isDevisLabel(l))
+          .filter((l: string) => l && !isDevisLabel(l) && !isTableReservationLabel(l))
           .map((l: string) => cleanItemLabel(l))
       )
     );
@@ -416,9 +428,9 @@ function extractEventDetails(
     guestCount: guestCount || existing?.guestCount || '',
     arrivalTime: arrivalTime || existing?.arrivalTime || '',
     departureTime: departureTime || existing?.departureTime || '',
-    activities: activityLines.join(', ') || existing?.activities || '',
-    catering: cateringLines.join(', ') || existing?.catering || '',
-    drinks: drinkLines.join(', ') || existing?.drinks || '',
+    activities: items.length > 0 ? activityLines.join(', ') : (activityLines.join(', ') || existing?.activities || ''),
+    catering: items.length > 0 ? cateringLines.join(', ') : (cateringLines.join(', ') || existing?.catering || ''),
+    drinks: items.length > 0 ? drinkLines.join(', ') : (drinkLines.join(', ') || existing?.drinks || ''),
     paymentStatus,
     quoteAmount,
   };
@@ -432,7 +444,7 @@ function computeItemsHash(
   guestCount: string
 ): string {
   const payload = {
-    v: 6,
+    v: 7,
     status: order.status || '',
     eventDate,
     arrivalTime,
