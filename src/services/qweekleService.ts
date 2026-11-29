@@ -361,10 +361,12 @@ function extractEventDetails(
 
   const cateringRegex = /formule|buffet|repas|traiteur|catering|menu|pizza|sandwich|brunch|diner|dejeuner|souper|aperitif|zakouski|planche|snack|gateau|food|nachos|tapas|fromage|charcuterie|frites|burger|croque|salade|wrap|pasta|nuggets|wings|calamar|oignon|chips|dessert|cookie|brownie|glace|assiette|brochette|hot.?dog|quiche|panini|tacos|guacamole|houmous|saucisson|olive|patisserie|mignardise|viennoiserie|croissant|tartine|soupe|amuse.?bouche|verrine|grignotage/i;
   const drinksRegex = /boisson|drink|bar|biere|vin|soft|champagne|bulles|cocktail|mocktail|cafe|the|jus|eau|prosecco|cava|aperol|spritz|limonade|bouteille|carafe|fut|canette/i;
+  const equipmentRegex = /game\s*master|\bdj\b|cabine\s*photo|photobooth|photo\s*booth|micro|sono|projecteur|ecran|flipchart|materiel|animateur/i;
 
   const activityLines: string[] = [];
   const cateringLines: string[] = [];
   const drinkLines: string[] = [];
+  const equipmentLines: string[] = [];
 
   for (const item of items) {
     if (!item || !item.label) continue;
@@ -382,7 +384,9 @@ function extractEventDetails(
     const entry = `${qty}× ${cleanedLabel}`;
     const normLabel = normalizeStr(cleanedLabel);
 
-    if (type === 'A') {
+    if (equipmentRegex.test(normLabel)) {
+      equipmentLines.push(entry);
+    } else if (type === 'A') {
       activityLines.push(entry);
     } else if (type === 'S') {
       if (drinksRegex.test(normLabel)) {
@@ -431,6 +435,7 @@ function extractEventDetails(
     activities: items.length > 0 ? activityLines.join(', ') : (activityLines.join(', ') || existing?.activities || ''),
     catering: items.length > 0 ? cateringLines.join(', ') : (cateringLines.join(', ') || existing?.catering || ''),
     drinks: items.length > 0 ? drinkLines.join(', ') : (drinkLines.join(', ') || existing?.drinks || ''),
+    equipment: equipmentLines.length > 0 ? equipmentLines.join(', ') : (existing?.equipment || ''),
     paymentStatus,
     quoteAmount,
   };
@@ -444,7 +449,7 @@ function computeItemsHash(
   guestCount: string
 ): string {
   const payload = {
-    v: 7,
+    v: 8,
     status: order.status || '',
     eventDate,
     arrivalTime,
