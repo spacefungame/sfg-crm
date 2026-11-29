@@ -161,6 +161,14 @@ function hasSfgSimpleDevisProduct(order: any): boolean {
 }
 
 function cleanItemLabel(label: string): string {
+  const norm = normalizeStr(label);
+  if (norm.includes('karaok')) {
+    const minMatch = label.match(/(\d+)\s*min/i);
+    if (minMatch) return `Karaoké ${minMatch[1]} min`;
+    const hourMatch = label.match(/(\d+)\s*h(?:eure)?s?/i);
+    if (hourMatch) return `Karaoké ${Number(hourMatch[1]) * 60} min`;
+    return 'Karaoké';
+  }
   return label
     .replace(/\s*\(\s*6\s*pers\.?\s*max\.?\s*\)/gi, '')
     .replace(/\s{2,}/g, ' ')
@@ -424,7 +432,7 @@ function computeItemsHash(
   guestCount: string
 ): string {
   const payload = {
-    v: 5,
+    v: 6,
     status: order.status || '',
     eventDate,
     arrivalTime,
