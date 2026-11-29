@@ -43,6 +43,21 @@ export interface EventDetails {
   followUpComment?: string;
 }
 
+export interface QweekleMeta {
+  establishment: 'share_and_fun' | 'space_fun_games';
+  orderId: string;
+  orderNumber: string;
+  clientId?: string;
+  orderStatus: string; // 'proposal' | 'partially_sold' | 'sold' | etc.
+  eventDate: string; // YYYY-MM-DD (Europe/Brussels)
+  orderUpdatedAt?: string;
+  itemsHash?: string;
+  lastSyncedAt: string;
+  unpaidPastQuoteAlert?: boolean;
+  unpaidPastQuoteReason?: string;
+  qweekleAuthorName?: string;
+}
+
 export interface Contact {
   id: string;
   lastName: string;
@@ -61,6 +76,7 @@ export interface Contact {
   logs: ActivityLog[];
   eventDetails?: EventDetails;
   assignedTo?: string;
+  qweekleMeta?: QweekleMeta;
 }
 
 export interface User {

@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
 import type { Contact, Establishment } from '../types/crm';
-import { ExternalLink, User as UserIcon, Printer } from 'lucide-react';
+import { ExternalLink, User as UserIcon, Printer, AlertTriangle } from 'lucide-react';
 import { storageService } from '../services/storageService';
+import { getQweekleClientUrl } from '../services/qweekleService';
 import { SmartDateInput } from './SmartDateInput';
 interface ProjectsTableViewProps {
   contacts: Contact[];
@@ -278,8 +279,16 @@ export const ProjectsTableView: React.FC<ProjectsTableViewProps> = ({ contacts, 
                   }
                 }
 
+                const hasUnpaidPastAlert = Boolean(contact.qweekleMeta?.unpaidPastQuoteAlert);
+
                 rows.push(
-                  <tr key={contact.id} style={{ borderBottom: '1px solid #ECE7DE' }}>
+                  <tr
+                    key={contact.id}
+                    style={{
+                      borderBottom: '1px solid #ECE7DE',
+                      backgroundColor: hasUnpaidPastAlert ? '#FEF2F2' : undefined,
+                    }}
+                  >
                   <td className="no-print" style={{ padding: '6px', borderRight: '1px solid #ECE7DE', textAlign: 'center' }}>
                     <button onClick={() => onContactClick(contact)} className="btn btn-secondary btn-sm" style={{ padding: '4px 6px', fontSize: '11px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                       <ExternalLink size={12} /> Fiche
@@ -288,7 +297,28 @@ export const ProjectsTableView: React.FC<ProjectsTableViewProps> = ({ contacts, 
                   <td style={{ padding: '6px', borderRight: '1px solid #ECE7DE', fontWeight: 600, color: 'var(--text-main)', lineHeight: 1.2 }}>
                     {contact.firstName} {contact.lastName}<br/>
                     <span style={{ fontSize: '10.5px', color: 'var(--text-muted)', fontWeight: 400 }}>{contact.company}</span>
-                    <div style={{ marginTop: '4px' }}>
+                    {hasUnpaidPastAlert && (
+                      <div
+                        style={{
+                          marginTop: '4px',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '3px',
+                          fontSize: '9.5px',
+                          fontWeight: 700,
+                          color: '#B91C1C',
+                          backgroundColor: '#FEE2E2',
+                          border: '1px solid #FCA5A5',
+                          padding: '2px 5px',
+                          borderRadius: '6px',
+                        }}
+                        title={contact.qweekleMeta?.unpaidPastQuoteReason || 'Date passée : devis non facturé dans Qweekle'}
+                      >
+                        <AlertTriangle size={11} />
+                        {contact.qweekleMeta?.orderStatus === 'proposal' ? 'Devis passé non facturé' : 'Passé · solde non facturé'}
+                      </div>
+                    )}
+                    <div style={{ marginTop: '4px', display: 'flex', flexWrap: 'wrap', gap: '3px', alignItems: 'center' }}>
                       <div style={{ 
                         fontSize: '9px', 
                         fontWeight: 600, 
@@ -304,6 +334,38 @@ export const ProjectsTableView: React.FC<ProjectsTableViewProps> = ({ contacts, 
                       }} title={contact.status}>
                         {contact.status}
                       </div>
+                      {contact.qweekleMeta?.orderNumber && (() => {
+                        const qUrl = getQweekleClientUrl(contact.qweekleMeta);
+                        const badgeStyle: React.CSSProperties = {
+                          fontSize: '9px',
+                          fontWeight: 600,
+                          padding: '1px 5px',
+                          borderRadius: '8px',
+                          backgroundColor: '#EEF2FF',
+                          color: '#3730A3',
+                          whiteSpace: 'nowrap',
+                          textDecoration: 'none',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '2px',
+                        };
+                        return qUrl ? (
+                          <a
+                            href={qUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            style={{ ...badgeStyle, cursor: 'pointer', border: '1px solid #C7D2FE' }}
+                            title={`Ouvrir dans Qweekle (${contact.qweekleMeta.orderNumber})`}
+                          >
+                            Qweekle #{contact.qweekleMeta.orderNumber} ↗
+                          </a>
+                        ) : (
+                          <span style={badgeStyle} title={`Synchronisé depuis Qweekle (${contact.qweekleMeta.orderNumber})`}>
+                            Qweekle #{contact.qweekleMeta.orderNumber}
+                          </span>
+                        );
+                      })()}
                     </div>
                     <div style={{ fontSize: '10px', color: contact.assignedTo ? 'var(--primary)' : 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '3px', marginTop: '4px', fontWeight: 600 }}>
                       <UserIcon size={10} />

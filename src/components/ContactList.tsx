@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { Contact } from '../types/crm';
 import { storageService } from '../services/storageService';
+import { getQweekleClientUrl } from '../services/qweekleService';
 import { useAuth } from '../context/AuthContext';
 import { Phone, Mail, Building2, ChevronRight, AlertTriangle, Clock, Rocket, Dices, Sparkles, LayoutGrid, List, User as UserIcon } from 'lucide-react';
 import { EventFormModal } from './EventFormModal';
@@ -261,6 +262,50 @@ export const ContactList: React.FC<ContactListProps> = ({
                         {c.company}
                       </div>
                     )}
+                    {c.qweekleMeta?.unpaidPastQuoteAlert && (
+                      <div
+                        style={{
+                          marginTop: '3px',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '3px',
+                          fontSize: '10px',
+                          fontWeight: 700,
+                          color: '#B91C1C',
+                          backgroundColor: '#FEE2E2',
+                          border: '1px solid #FCA5A5',
+                          padding: '1px 5px',
+                          borderRadius: '6px',
+                        }}
+                        title={c.qweekleMeta.unpaidPastQuoteReason || 'Date passée : devis non facturé dans Qweekle'}
+                      >
+                        <AlertTriangle size={10} />
+                        {c.qweekleMeta.orderStatus === 'proposal' ? 'Devis passé non facturé' : 'Passé · solde non facturé'}
+                      </div>
+                    )}
+                    {c.qweekleMeta?.orderNumber && (() => {
+                      const qUrl = getQweekleClientUrl(c.qweekleMeta);
+                      return (
+                        <div style={{ marginTop: '2px' }}>
+                          {qUrl ? (
+                            <a
+                              href={qUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              style={{ fontSize: '9.5px', fontWeight: 600, backgroundColor: '#EEF2FF', color: '#3730A3', padding: '1px 5px', borderRadius: '6px', border: '1px solid #C7D2FE', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '2px' }}
+                              title={`Ouvrir la fiche client dans Qweekle (${c.qweekleMeta.orderNumber})`}
+                            >
+                              Qweekle #{c.qweekleMeta.orderNumber} ↗
+                            </a>
+                          ) : (
+                            <span style={{ fontSize: '9.5px', fontWeight: 600, backgroundColor: '#EEF2FF', color: '#3730A3', padding: '1px 5px', borderRadius: '6px' }}>
+                              Qweekle #{c.qweekleMeta.orderNumber}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })()}
                     <div style={{ fontSize: '10.5px', color: c.assignedTo ? 'var(--primary)' : 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '3px', marginTop: '3px', fontWeight: 600 }}>
                       <UserIcon size={10} />
                       {c.assignedTo ? getAssigneeName(c.assignedTo) : 'Non attribué'}

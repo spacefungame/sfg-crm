@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import type { Contact, ContactStatus, Establishment, EmailTemplate, TagDefinition } from '../types/crm';
 import { storageService } from '../services/storageService';
+import { getQweekleClientUrl } from '../services/qweekleService';
 import { useAuth } from '../context/AuthContext';
 import { Phone, Mail, Building2, Clock, X, Save, Plus, Trash2, Rocket, Dices, Sparkles, MessageSquare, Maximize2, Minimize2, Calendar, Copy } from 'lucide-react';
 import { EventFormModal } from './EventFormModal';
@@ -306,7 +307,19 @@ export const ContactCardModal: React.FC<ContactCardModalProps> = ({
   const handleStatusOrDeadlineChange = (newStatus: ContactStatus | string, newDeadline?: string) => {
     const oldCat = storageService.getStatusCategory(formData.status);
     const newCat = storageService.getStatusCategory(newStatus);
-    const updated = { ...formData, status: newStatus as ContactStatus, deadline: newDeadline || undefined };
+    const isBecomingPastClient =
+      newStatus.trim().toLowerCase() === 'client passé' &&
+      formData.status.trim().toLowerCase() !== 'client passé';
+
+    const finalDeadline = isBecomingPastClient ? undefined : (newDeadline || undefined);
+    const finalAssignee = isBecomingPastClient ? undefined : formData.assignedTo;
+
+    const updated = {
+      ...formData,
+      status: newStatus as ContactStatus,
+      deadline: finalDeadline,
+      assignedTo: finalAssignee,
+    };
     setFormData(updated);
 
     if (oldCat !== 'project' && newCat === 'project') {
@@ -317,9 +330,9 @@ export const ContactCardModal: React.FC<ContactCardModalProps> = ({
     storageService.addActivityLog(formData.id, {
       employeeName: currentUser ? currentUser.username : 'Collaborateur',
       actionType: 'status_change',
-      summary: `Statut/Dead line mis à jour : ${newStatus} ${newDeadline ? `(Dead line : ${newDeadline})` : ''}`,
+      summary: `Statut/Dead line mis à jour : ${newStatus} ${finalDeadline ? `(Dead line : ${finalDeadline})` : ''}`,
       newStatus,
-      deadline: newDeadline
+      deadline: finalDeadline || ''
     });
     onUpdate();
   };
@@ -382,6 +395,55 @@ export const ContactCardModal: React.FC<ContactCardModalProps> = ({
                 </span>
               ))}
               {formData.tags && formData.tags.map(t => getTagBadge(t))}
+              {formData.qweekleMeta?.orderNumber && (() => {
+                const qUrl = getQweekleClientUrl(formData.qweekleMeta);
+                const style: React.CSSProperties = {
+                  fontSize: '10.5px',
+                  fontWeight: 700,
+                  color: '#3730A3',
+                  backgroundColor: '#EEF2FF',
+                  border: '1px solid #C7D2FE',
+                  padding: '2px 8px',
+                  borderRadius: 'var(--radius-full)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  textDecoration: 'none',
+                };
+                return qUrl ? (
+                  <a
+                    href={qUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ ...style, cursor: 'pointer' }}
+                    title="Ouvrir directement dans Qweekle"
+                  >
+                    🔗 Qweekle #{formData.qweekleMeta.orderNumber} ↗
+                  </a>
+                ) : (
+                  <span style={style}>
+                    🔗 Qweekle #{formData.qweekleMeta.orderNumber}
+                  </span>
+                );
+              })()}
+              {formData.qweekleMeta?.unpaidPastQuoteAlert && (
+                <span
+                  style={{
+                    fontSize: '10.5px',
+                    fontWeight: 700,
+                    color: '#B91C1C',
+                    backgroundColor: '#FEE2E2',
+                    border: '1px solid #FCA5A5',
+                    padding: '2px 8px',
+                    borderRadius: 'var(--radius-full)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                  }}
+                >
+                  ⚠️ {formData.qweekleMeta.unpaidPastQuoteReason || 'Devis passé non facturé dans Qweekle'}
+                </span>
+              )}
             </div>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', flexWrap: 'wrap' }}>
               <h3 style={{ fontSize: '17px', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>

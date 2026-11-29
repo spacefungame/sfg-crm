@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { storageService } from './services/storageService';
+import { qweekleService } from './services/qweekleService';
+import type { QweekleSyncSummary } from './services/qweekleService';
 import type { Contact, EmailTemplate } from './types/crm';
 import { Shield } from 'lucide-react';
 
@@ -26,7 +28,8 @@ const AppContent: React.FC = () => {
 
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [currentTab, setCurrentTab] = useState<'contacts' | 'reports' | 'settings'>('contacts');
-  const [activeContactCategory, setActiveContactCategory] = useState<'prospect' | 'project' | null>(null);
+  const [activeContactCategory, setActiveContactCategory] = useState<'prospect' | 'project' | 'qweekle' | null>(null);
+  const [qweekleShowPast, setQweekleShowPast] = useState<boolean>(false);
   
   // Filter state
   const [filters, setFilters] = useState<FilterState>({
@@ -46,6 +49,16 @@ const AppContent: React.FC = () => {
   const [selectedContact, setSelectedContact] = useState<Contact | null>(null);
   const [emailPickerContact, setEmailPickerContact] = useState<Contact | null>(null);
   const [emailPickerTemplateId, setEmailPickerTemplateId] = useState<string | null>(null);
+
+  // Qweekle Sync state
+  const [isQweekleSyncing, setIsQweekleSyncing] = useState<boolean>(false);
+  const [qweekleSummary, setQweekleSummary] = useState<QweekleSyncSummary | null>(null);
+
+  const handleSyncQweekle = async () => {
+    const res = await qweekleService.syncAll();
+    setQweekleSummary(res);
+    loadContacts();
+  };
 
   // Load and refresh contacts from storage
   const loadContacts = () => {
@@ -78,16 +91,45 @@ const AppContent: React.FC = () => {
 
     window.addEventListener('crm_data_updated', handleStorageUpdate);
     window.addEventListener('keydown', handleKeyDown);
+
+    const handleQweekleState = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (detail?.syncing !== undefined) setIsQweekleSyncing(detail.syncing);
+      if (detail?.summary) setQweekleSummary(detail.summary);
+    };
+    window.addEventListener('qweekle_sync_state', handleQweekleState);
+
     return () => {
       window.removeEventListener('crm_data_updated', handleStorageUpdate);
       window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('qweekle_sync_state', handleQweekleState);
     };
   }, []);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    // Wait briefly so initial local/cloud seed finishes first, then run Qweekle sync
+    const initTimer = setTimeout(() => {
+      qweekleService.syncAll().then(res => {
+        setQweekleSummary(res);
+        loadContacts();
+      });
+      qweekleService.startAutoSync(120000);
+    }, 1500);
+
+    return () => {
+      clearTimeout(initTimer);
+      qweekleService.stopAutoSync();
+    };
+  }, [currentUser?.id]);
 
   // Compute filtered contacts
   const filteredContacts = contacts.filter((c) => {
     // Category
-    if (activeContactCategory) {
+    if (activeContactCategory === 'qweekle') {
+      if (!c.qweekleMeta) return false;
+      if (!qweekleShowPast && storageService.getStatusCategory(c.status) !== 'project') return false;
+    } else if (activeContactCategory) {
       const cat = storageService.getStatusCategory(c.status);
       if (cat !== activeContactCategory) return false;
     }
@@ -198,6 +240,9 @@ const AppContent: React.FC = () => {
         onOpenImport={() => setIsImportOpen(true)}
         onOpenNewContact={() => setIsNewContactOpen(true)}
         onOpenLogin={() => setIsLoginOpen(true)}
+        onSyncQweekle={handleSyncQweekle}
+        isQweekleSyncing={isQweekleSyncing}
+        qweekleSummary={qweekleSummary}
       />
 
       {/* Main Container */}
@@ -244,17 +289,44 @@ const AppContent: React.FC = () => {
                         <h3 style={{ fontSize: '20px', color: 'var(--primary)', margin: 0 }}>Projets en cours</h3>
                         <p style={{ color: 'var(--text-muted)', margin: 0, fontSize: '14px' }}>Suivez vos clients convertis et projets actifs.</p>
                       </button>
+                      <button
+                        onClick={() => setActiveContactCategory('qweekle')}
+                        className="card card-hover"
+                        style={{ padding: '40px', width: '300px', textAlign: 'center', cursor: 'pointer', border: '2px solid #A5B4FC', backgroundColor: '#FAF5FF', display: 'flex', flexDirection: 'column', gap: '16px' }}
+                      >
+                        <div style={{ fontSize: '48px' }}>🔗</div>
+                        <h3 style={{ fontSize: '20px', color: '#3730A3', margin: 0 }}>Projets Qweekle</h3>
+                        <p style={{ color: 'var(--text-muted)', margin: 0, fontSize: '14px' }}>
+                          Uniquement les devis & ventes synchronisés depuis Qweekle ({contacts.filter(c => Boolean(c.qweekleMeta) && storageService.getStatusCategory(c.status) === 'project').length} actif(s)).
+                        </p>
+                      </button>
                     </div>
                   </div>
                 ) : (
                   <>
-                    <div style={{ marginBottom: '16px', display: 'flex', alignItems: 'center' }}>
-                      <button onClick={() => setActiveContactCategory(null)} className="btn btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '6px 12px' }}>
-                        &larr; Retour
-                      </button>
-                      <h2 style={{ display: 'inline-block', marginLeft: '16px', fontSize: '20px', color: 'var(--text-main)', margin: 0 }}>
-                        {activeContactCategory === 'prospect' ? '🎯 Prospects' : '🚀 Projets en cours'}
-                      </h2>
+                    <div style={{ marginBottom: '16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center' }}>
+                        <button onClick={() => setActiveContactCategory(null)} className="btn btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '6px 12px' }}>
+                          &larr; Retour
+                        </button>
+                        <h2 style={{ display: 'inline-block', marginLeft: '16px', fontSize: '20px', color: 'var(--text-main)', margin: 0 }}>
+                          {activeContactCategory === 'prospect'
+                            ? '🎯 Prospects'
+                            : activeContactCategory === 'qweekle'
+                            ? '🔗 Projets Qweekle (uniquement)'
+                            : '🚀 Projets en cours'}
+                        </h2>
+                      </div>
+                      {activeContactCategory === 'qweekle' && (
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', fontWeight: 600, color: 'var(--text-main)', cursor: 'pointer', backgroundColor: '#FFF', padding: '6px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)' }}>
+                          <input
+                            type="checkbox"
+                            checked={qweekleShowPast}
+                            onChange={(e) => setQweekleShowPast(e.target.checked)}
+                          />
+                          Inclure les Clients passés Qweekle ({contacts.filter(c => Boolean(c.qweekleMeta) && storageService.getStatusCategory(c.status) !== 'project').length})
+                        </label>
+                      )}
                     </div>
                     {activeContactCategory === 'prospect' ? (
                       <>

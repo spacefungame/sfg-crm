@@ -3,7 +3,8 @@ import { DEFAULT_CRM_DATA } from './defaultData';
 import * as LZString from 'lz-string';
 
 
-const STORAGE_KEY = 'space_fun_crm_data_v1';
+const IS_LOCAL_DEV = typeof import.meta !== 'undefined' && Boolean((import.meta as any).env?.DEV);
+const STORAGE_KEY = IS_LOCAL_DEV ? 'space_fun_crm_data_v1_local_test' : 'space_fun_crm_data_v1';
 const DATA_UPDATED_EVENT = 'crm_data_updated';
 
 export class StorageService {
@@ -29,6 +30,19 @@ export class StorageService {
   }
 
   private initCloudPolling(): void {
+    if (IS_LOCAL_DEV) {
+      // Mode test local : on charge une seule fois en lecture seule si le stockage de test est vide,
+      // et on ne pousse JAMAIS rien en ligne.
+      const alreadySeeded = localStorage.getItem(STORAGE_KEY) !== null;
+      if (!alreadySeeded) {
+        setTimeout(async () => {
+          console.info('[Mode Test Local] Initialisation en lecture seule depuis le cloud...');
+          await this.pullFromCloud();
+        }, 300);
+      }
+      return;
+    }
+
     setTimeout(async () => {
       if (this.data.cloudConfig?.enabled) {
         await this.pullFromCloud();
@@ -55,6 +69,10 @@ export class StorageService {
         this.pullFromCloud();
       }
     }, 60000);
+  }
+
+  public isLocalTestMode(): boolean {
+    return IS_LOCAL_DEV;
   }
 
   public static getInstance(): StorageService {
@@ -208,6 +226,10 @@ export class StorageService {
   }
 
   public async syncToCloud(): Promise<boolean> {
+    if (IS_LOCAL_DEV) {
+      console.info('[Mode Test Local] Push vers le cloud bloqué (aucune écriture en ligne).');
+      return false;
+    }
     try {
       if (!this.data.cloudConfig) this.data.cloudConfig = { ...DEFAULT_CRM_DATA.cloudConfig };
       this.data.cloudConfig.lastSync = new Date().toLocaleTimeString();
@@ -554,6 +576,24 @@ export class StorageService {
     this.saveToLocalStorage();
   }
 
+  public saveContactsBulk(contactsToSave: Contact[]): void {
+    if (!contactsToSave.length) return;
+    const now = new Date().toISOString();
+    for (const contact of contactsToSave) {
+      this.resurrectContact(contact.id);
+      const index = this.data.contacts.findIndex(c => c.id === contact.id);
+      if (index >= 0) {
+        contact.updatedAt = now;
+        this.data.contacts[index] = contact;
+      } else {
+        contact.createdAt = contact.createdAt || now;
+        contact.updatedAt = now;
+        this.data.contacts.unshift(contact);
+      }
+    }
+    this.saveToLocalStorage();
+  }
+
   public deleteContact(id: string): void {
     this.data.deletedContactIds = Array.from(new Set([...(this.data.deletedContactIds || []), id]));
     this.data.contacts = this.data.contacts.filter(c => c.id !== id);
@@ -580,7 +620,13 @@ export class StorageService {
     };
 
     contact.logs.unshift(newLog);
-    if (log.newStatus) contact.status = log.newStatus;
+    if (log.newStatus) {
+      contact.status = log.newStatus;
+      if (log.newStatus.trim().toLowerCase() === 'client passé') {
+        contact.deadline = undefined;
+        contact.assignedTo = undefined;
+      }
+    }
     if (log.deadline !== undefined) contact.deadline = log.deadline || undefined;
     contact.updatedAt = new Date().toISOString();
 
@@ -640,7 +686,11 @@ export class StorageService {
 
   // --- Statuses ---
   public getStatuses(): string[] {
-    return [...(this.data.statuses || [])];
+    const list = [...(this.data.statuses || [])];
+    if (!list.some(s => s.trim().toLowerCase() === 'client passé')) {
+      list.push('Client passé');
+    }
+    return list;
   }
 
   public addStatus(status: string): void {
@@ -671,6 +721,9 @@ export class StorageService {
   public getStatusCategory(status: string): string {
     if (this.data.statusCategories && this.data.statusCategories[status]) {
       return this.data.statusCategories[status];
+    }
+    if (['Devis envoyé', 'Client converti', 'Négociation en cours'].includes(status)) {
+      return 'project';
     }
     return 'prospect';
   }

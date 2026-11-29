@@ -1,6 +1,8 @@
 import React from 'react';
 import { useAuth } from '../context/AuthContext';
-import { Users, BarChart3, Plus, Upload, UserCheck, Shield, Rocket, Dices, Settings, Crown, LogOut } from 'lucide-react';
+import { storageService } from '../services/storageService';
+import type { QweekleSyncSummary } from '../services/qweekleService';
+import { Users, BarChart3, Plus, Upload, UserCheck, Shield, Rocket, Dices, Settings, Crown, LogOut, RefreshCw } from 'lucide-react';
 
 interface HeaderProps {
   currentTab: 'contacts' | 'reports' | 'settings';
@@ -8,6 +10,9 @@ interface HeaderProps {
   onOpenImport: () => void;
   onOpenNewContact: () => void;
   onOpenLogin: () => void;
+  onSyncQweekle?: () => void;
+  isQweekleSyncing?: boolean;
+  qweekleSummary?: QweekleSyncSummary | null;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -15,9 +20,13 @@ export const Header: React.FC<HeaderProps> = ({
   onTabChange,
   onOpenImport,
   onOpenNewContact,
-  onOpenLogin
+  onOpenLogin,
+  onSyncQweekle,
+  isQweekleSyncing,
+  qweekleSummary
 }) => {
   const { currentUser, logout } = useAuth();
+  const isLocalTest = storageService.isLocalTestMode();
 
   return (
     <header style={{ 
@@ -55,6 +64,22 @@ export const Header: React.FC<HeaderProps> = ({
                 Space Fun Games <span style={{ color: 'var(--primary)', fontWeight: 400 }}>&</span> Share & Fun
                 <Dices size={15} style={{ color: 'var(--secondary)' }} />
               </h1>
+              {isLocalTest && (
+                <span
+                  style={{
+                    fontSize: '10px',
+                    fontWeight: 700,
+                    backgroundColor: '#FEF3C7',
+                    color: '#92400E',
+                    border: '1px solid #F59E0B',
+                    padding: '1px 6px',
+                    borderRadius: '999px',
+                  }}
+                  title="Mode test local : aucune modification n'est envoyée sur le CRM en ligne"
+                >
+                  🧪 TEST LOCAL (hors-ligne)
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -131,6 +156,46 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Right Action buttons & Active User */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+          {currentUser && onSyncQweekle && (
+            <button
+              onClick={onSyncQweekle}
+              disabled={isQweekleSyncing}
+              className="btn btn-secondary btn-sm"
+              style={{
+                backgroundColor: qweekleSummary?.errors?.length ? '#FEF2F2' : '#EEF2FF',
+                borderColor: qweekleSummary?.errors?.length ? '#FCA5A5' : '#A5B4FC',
+                color: qweekleSummary?.errors?.length ? '#B91C1C' : '#3730A3',
+                fontWeight: 600,
+              }}
+              title={
+                qweekleSummary
+                  ? `Dernière sync Qweekle : ${qweekleSummary.timestamp} — ${qweekleSummary.totalDevisOrders} devis détectés (${qweekleSummary.created} créé(s), ${qweekleSummary.updated} maj, ${qweekleSummary.movedToPast} passé(s), ${qweekleSummary.unpaidPastAlerts} alerte(s))${qweekleSummary.errors.length ? ' | Erreurs: ' + qweekleSummary.errors.join(', ') : ''}`
+                  : 'Synchroniser les devis Qweekle (Share & Fun + Space Fun Games)'
+              }
+            >
+              <RefreshCw size={13} style={isQweekleSyncing ? { animation: 'spin 1s linear infinite' } : undefined} />
+              {isQweekleSyncing
+                ? 'Sync Qweekle...'
+                : qweekleSummary
+                ? `Qweekle (${qweekleSummary.timestamp})`
+                : 'Sync Qweekle'}
+              {qweekleSummary && qweekleSummary.unpaidPastAlerts > 0 && (
+                <span
+                  style={{
+                    backgroundColor: '#DC2626',
+                    color: '#FFF',
+                    fontSize: '10px',
+                    fontWeight: 700,
+                    padding: '0 5px',
+                    borderRadius: '999px',
+                    marginLeft: '2px',
+                  }}
+                >
+                  {qweekleSummary.unpaidPastAlerts} ⚠️
+                </span>
+              )}
+            </button>
+          )}
           {currentTab === 'contacts' && (
             <>
               <button onClick={onOpenImport} className="btn btn-secondary btn-sm" title="Importer Excel / CSV">
